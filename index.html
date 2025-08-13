@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>数学敏敏老师6-简算｜在线阅读</title>
+  <meta name="description" content="极速首屏：先渲染第1页，再分批加载。支持图片极速模式与PDF高清模式切换。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="数学敏敏老师6-简算｜在线阅读" />
+  <meta property="og:description" content="点开即可在线阅读：先看第一页，后续自动加载；也可切换图片极速模式。" />
+  <meta property="og:image" content="https://dummyimage.com/1200x630/1f6feb/ffffff&text=%E6%95%B0%E5%AD%A6%E6%95%8F%E6%95%8F%E8%80%81%E5%B8%886-%E7%AE%80%E7%AE%97" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <style>
+    :root{--bg:#0b1020;--card:#111831;--text:#e7ecf3;--muted:#9fb0c7;--brand:#4f8cff;}
+    *{box-sizing:border-box}
+    html,body{height:100%;}
+    body{margin:0;background:linear-gradient(180deg,#0b1020,#0e1330 40%,#0b1020);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial}
+    .wrap{max-width:980px;margin:0 auto;padding:14px}
+    .hero{position:sticky;top:0;z-index:5;background:linear-gradient(180deg,rgba(13,16,40,.98),rgba(13,16,40,.8));backdrop-filter:saturate(140%) blur(10px);border-bottom:1px solid rgba(255,255,255,.06)}
+    .hero-inner{display:flex;gap:12px;align-items:center;padding:12px 6px}
+    .thumb{width:44px;height:44px;border-radius:12px;background:#2a3358;display:inline-flex;align-items:center;justify-content:center;overflow:hidden}
+    .thumb img{width:100%;height:100%;object-fit:cover}
+    .title{font-weight:700;font-size:16px}
+    .desc{font-size:12px;color:var(--muted)}
+    .btns{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+    button, .btn{appearance:none;border:0;border-radius:12px;padding:10px 14px;background:var(--brand);color:#fff;font-weight:600;cursor:pointer}
+    .btn.secondary{background:#273055;color:#cfe0ff}
+    .btn.ghost{background:#202a52;color:#cfe0ff}
+    .tip{color:#b9c6dc;font-size:12px;margin-top:8px}
+
+    .canvas-list{display:grid;grid-template-columns:1fr;gap:14px;margin-top:14px}
+    .page-card{background:var(--card);border:1px solid rgba(255,255,255,.06);border-radius:16px;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.22)}
+    .page-head{display:flex;align-items:center;justify-content:space-between;color:#a9b6cc;font-size:12px;margin:4px 2px 8px}
+    canvas, img.page-img{width:100%;height:auto;border-radius:10px;background:#0c1124;display:block}
+
+    .more{display:grid;place-content:center;margin:18px auto}
+    .more button{background:#2c3b77}
+
+    .loading{display:none; place-items:center; gap:10px; color:#cfe0ff; font-size:14px;}
+    .loading.show{display:grid}
+    .spinner{width:18px;height:18px;border:3px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin 1s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    @media (min-width:800px){.canvas-list{grid-template-columns:1fr 1fr}}
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <div class="wrap hero-inner">
+      <div class="thumb"><img src="https://dummyimage.com/300x300/2e67d1/ffffff&text=%E6%95%B0%E5%AD%A6" alt="封面"></div>
+      <div>
+        <div class="title" id="docTitle">数学敏敏老师6-简算</div>
+        <div class="desc" id="docDesc">极速首屏：先渲染第1页，再分批加载；需要更快可切换图片模式。</div>
+      </div>
+      <div class="btns">
+        <a class="btn secondary" id="openSys" href="#" target="_blank" rel="noopener">系统浏览器打开PDF</a>
+        <button class="btn ghost" id="switchMode" title="切换到图片/PDF">切换模式</button>
+        <button id="zoomIn" title="放大">＋</button>
+        <button id="zoomOut" title="缩小">－</button>
+      </div>
+    </div>
+    <div class="wrap"><div class="tip">提示：图片模式（若提供）加载更快；PDF模式更清晰可放大。</div></div>
+  </div>
+
+  <main class="wrap">
+    <div class="loading" id="loading"><div class="spinner"></div><div id="loadingText">正在加载文档…</div></div>
+    <div id="list" class="canvas-list" aria-live="polite"></div>
+    <div class="more"><button id="loadMore">加载更多页面</button></div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/build/pdf.min.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const modeParam = params.get('mode'); // 'pdf' | 'img'
+    const DEFAULT_PDF_URL = './book.pdf';
+    const PDF_URL = params.get('pdf') || DEFAULT_PDF_URL;
+    const TITLE = params.get('title') || '数学敏敏老师6-简算';
+    const DESC  = params.get('desc')  || '极速首屏：先渲染第1页，再分批加载。';
+
+    // 可选图片模式：?mode=img&pages=12&img=/pages/p{n}.webp
+    // 例如 /pages/p1.webp ... /pages/p12.webp
+    const IMG_PAGES = parseInt(params.get('pages') || '0', 10);
+    const IMG_TPL = params.get('img') || '/pages/p{n}.webp'; // 占位 {n}
+
+    document.getElementById('docTitle').textContent = TITLE;
+    document.getElementById('docDesc').textContent  = DESC;
+
+    const listEl = document.getElementById('list');
+    const loadingEl = document.getElementById('loading');
+    const loadingTextEl = document.getElementById('loadingText');
+    const loadMoreBtn = document.getElementById('loadMore');
+    const switchBtn = document.getElementById('switchMode');
+
+    // 模式切换
+    let mode = modeParam || (IMG_PAGES > 0 ? 'img' : 'pdf');
+    switchBtn.onclick = () => {
+      mode = (mode === 'pdf') ? 'img' : 'pdf';
+      renderStart(true);
+    };
+
+    // 放大缩小仅对 PDF 模式生效
+    let scale = 1.2;
+    document.getElementById('zoomIn').onclick  = () => { if(mode==='pdf'){ scale = Math.min(3, scale + 0.2); rerenderVisible(); } };
+    document.getElementById('zoomOut').onclick = () => { if(mode==='pdf'){ scale = Math.max(0.6, scale - 0.2); rerenderVisible(); } };
+    document.getElementById('openSys').href = PDF_URL;
+
+    // PDF.js worker
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/build/pdf.worker.min.js';
+
+    // 状态
+    let pdfDoc = null;
+    let rendered = 0;
+    const STEP_FIRST = 1;   // 首次只渲染 1 页，缩短首屏时间
+    const STEP_NEXT  = 4;   // 后续每次加载 4 页
+    const pageNodes = new Map();
+
+    async function renderStart(reset=false){
+      listEl.innerHTML = '';
+      pageNodes.clear();
+      rendered = 0;
+      loadMoreBtn.disabled = false;
+      loadMoreBtn.textContent = '加载更多页面';
+
+      if(mode==='img'){
+        loadingEl.classList.add('show');
+        loadingTextEl.textContent = '正在加载图片模式…';
+        await renderImages();
+        loadingEl.classList.remove('show');
+        loadMoreBtn.style.display = 'none';
+      }else{
+        loadingEl.classList.add('show');
+        loadingTextEl.textContent = '正在加载PDF第1页…';
+        try{
+          pdfDoc = await pdfjsLib.getDocument({
+            url: PDF_URL,
+            // 更小的分块以提速「流式」下载（服务器需支持 Accept-Ranges）
+            rangeChunkSize: 65536,
+            disableAutoFetch: false,
+            disableStream: false
+          }).promise;
+          await loadMore(STEP_FIRST);
+          loadingEl.classList.remove('show');
+
+          // 首屏后延迟加载后续页面（不阻塞交互）
+          requestIdleCallback ? requestIdleCallback(()=>loadMore(STEP_NEXT)) : setTimeout(()=>loadMore(STEP_NEXT), 300);
+        }catch(e){
+          console.error(e);
+          loadingTextEl.textContent = '加载失败：请确认 PDF 路径正确，且服务器支持分段传输。';
+          setTimeout(()=>loadingEl.classList.remove('show'), 1200);
+          listEl.innerHTML = '<div class="page-card" style="color:#ffb4c2">加载失败：请确认 PDF 路径（默认 ./book.pdf），或通过 ?pdf= 完整链接指定。</div>';
+        }
+        loadMoreBtn.style.display = 'grid';
+      }
+    }
+
+    async function renderImages(){
+      if(!IMG_PAGES){ listEl.innerHTML = '<div class="page-card" style="color:#ffdaae">未配置图片模式：请提供 ?pages= 数量与 ?img= 模板。</div>'; return; }
+      for(let i=1;i<=IMG_PAGES;i++){
+        const src = IMG_TPL.replace('{n}', i);
+        const card = document.createElement('div');
+        card.className = 'page-card';
+        const head = document.createElement('div');
+        head.className = 'page-head';
+        head.innerHTML = `<span>第 ${i} / ${IMG_PAGES} 页</span><span>图片模式</span>`;
+        const img = document.createElement('img');
+        img.className = 'page-img';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.src = src;
+        card.appendChild(head);
+        card.appendChild(img);
+        listEl.appendChild(card);
+      }
+    }
+
+    async function loadMore(step){
+      if(!pdfDoc) return;
+      const target = Math.min(pdfDoc.numPages, rendered + (step || STEP_NEXT));
+      for(let i=rendered+1; i<=target; i++){
+        await renderPageCard(i);
+        rendered = i;
+      }
+      if(rendered >= pdfDoc.numPages){ loadMoreBtn.disabled = true; loadMoreBtn.textContent = '已全部加载'; }
+    }
+
+    async function renderPageCard(pageNumber){
+      const page = await pdfDoc.getPage(pageNumber);
+      const viewport = page.getViewport({ scale });
+      const card = document.createElement('div');
+      card.className = 'page-card';
+      const head = document.createElement('div');
+      head.className = 'page-head';
+      head.innerHTML = `<span>第 ${pageNumber} / ${pdfDoc.numPages} 页</span><span>${Math.round(scale*100)}%</span>`;
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { alpha:false });
+      // 先用低分辨率快速占位，再提升清晰度（两步渲染提升首屏体验）
+      const lowViewport = page.getViewport({ scale: Math.max(0.6, scale*0.6) });
+      canvas.width = lowViewport.width; canvas.height = lowViewport.height;
+      card.appendChild(head);
+      card.appendChild(canvas);
+      listEl.appendChild(card);
+      pageNodes.set(pageNumber, { canvas, ctx });
+
+      await page.render({ canvasContext: ctx, viewport: lowViewport, intent:'print' }).promise;
+
+      // 闲时再渲染高清（不阻塞首帧）
+      const rerenderHD = async () => {
+        const vp = page.getViewport({ scale });
+        canvas.width = vp.width; canvas.height = vp.height;
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      };
+      requestIdleCallback ? requestIdleCallback(rerenderHD) : setTimeout(rerenderHD, 50);
+    }
+
+    async function rerenderVisible(){
+      if(!pdfDoc || mode!=='pdf') return;
+      const visibles = [...pageNodes.keys()].filter(n=>n<=rendered);
+      for(const n of visibles){
+        const page = await pdfDoc.getPage(n);
+        const viewport = page.getViewport({ scale });
+        const { canvas, ctx } = pageNodes.get(n);
+        canvas.width = viewport.width; canvas.height = viewport.height;
+        await page.render({ canvasContext: ctx, viewport }).promise;
+      }
+      document.querySelectorAll('.page-head span:last-child').forEach(el=>{ el.textContent = `${Math.round(scale*100)}%`; });
+    }
+
+    loadMoreBtn.addEventListener('click', () => loadMore(STEP_NEXT));
+
+    // 启动
+    renderStart();
+  </script>
+</body>
+</html>
